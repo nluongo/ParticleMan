@@ -733,7 +733,13 @@ class ParticleTrainer:
                             recent_losses = batch_losses[-self.log_interval:]
                             avg_loss = sum(l['total_loss'] for l in recent_losses) / len(recent_losses)
                             lr = float(self.scheduler.get_last_lr()[0])
-                            pbar.set_postfix({'loss': f"{avg_loss:.4f}", 'lr': f"{lr:.2e}"})
+                            postfix = {'loss': f"{avg_loss:.4f}", 'lr': f"{lr:.2e}"}
+                            if self.mode == 'pretrain':
+                                avg_acc = sum(
+                                    rl.get('particle_id_acc', 0.0) for rl in recent_losses
+                                ) / len(recent_losses)
+                                postfix['acc'] = f"{avg_acc:.3f}"
+                            pbar.set_postfix(postfix)
 
                             metrics_to_log = losses.copy()
                             metrics_to_log['avg_loss'] = avg_loss
@@ -767,7 +773,13 @@ class ParticleTrainer:
                 )
                 if val_losses and self.is_main:
                     val_loss = val_losses['total_loss']
-                    logger.info(f"Epoch {epoch+1} - Val Loss: {val_loss:.4f}")
+                    if self.mode == 'pretrain' and 'particle_id_acc' in val_losses:
+                        logger.info(
+                            f"Epoch {epoch+1} - Val Loss: {val_loss:.4f}, "
+                            f"Val Particle ID Acc: {val_losses['particle_id_acc']:.4f}"
+                        )
+                    else:
+                        logger.info(f"Epoch {epoch+1} - Val Loss: {val_loss:.4f}")
                     self.experiment_logger.log_metrics({f"val_{k}": v for k, v in val_losses.items()}, step=self.step)
                     self.experiment_logger.log_metrics({f"val_epoch_{k}": v for k, v in val_losses.items()}, step=self.epoch+1)
 

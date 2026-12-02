@@ -625,7 +625,9 @@ class ParticleTransformer(nn.Module):
             targets: Target values dictionary with 'mask' indicating positions to predict.
         
         Returns:
-            Dictionary of loss values.
+            Dictionary of loss values, plus the non-differentiable metric
+            ``particle_id_acc`` (ID accuracy on masked particles). Only the
+            ``*_loss`` terms contribute to ``total_loss``.
         """
         mask = targets['mask']
         device = predictions['pt'].device
@@ -643,12 +645,18 @@ class ParticleTransformer(nn.Module):
                 predictions['particle_id'][mask], 
                 targets['particle_id'][mask]
             )
+            with torch.no_grad():
+                particle_id_acc = (
+                    predictions['particle_id'][mask].argmax(dim=-1)
+                    == targets['particle_id'][mask]
+                ).float().mean()
         else:
             pt_loss = torch.tensor(0.0, device=device)
             eta_loss = torch.tensor(0.0, device=device)
             phi_loss = torch.tensor(0.0, device=device)
             particle_id_loss = torch.tensor(0.0, device=device)
-        
+            particle_id_acc = torch.tensor(0.0, device=device)
+
         total_loss = pt_loss + eta_loss + phi_loss + particle_id_loss
 
         losses = {
@@ -657,6 +665,7 @@ class ParticleTransformer(nn.Module):
             'eta_loss': eta_loss,
             'phi_loss': phi_loss,
             'particle_id_loss': particle_id_loss,
+            'particle_id_acc': particle_id_acc,
         }
 
         # Event label loss (event-level cross-entropy on masked events)

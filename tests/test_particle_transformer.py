@@ -402,13 +402,43 @@ class TestParticleTransformer:
         assert 'eta_loss' in losses
         assert 'phi_loss' in losses
         assert 'particle_id_loss' in losses
-        
+        assert 'particle_id_acc' in losses
+
         # Check that losses are tensors
         for loss_name, loss_value in losses.items():
             assert isinstance(loss_value, torch.Tensor)
             assert loss_value.dim() == 0  # Scalar tensor
             assert loss_value.item() >= 0  # Losses should be non-negative
-    
+
+        acc = losses['particle_id_acc']
+        assert 0.0 <= acc.item() <= 1.0
+        assert not acc.requires_grad
+
+    def test_particle_id_accuracy_perfect(
+        self, model: ParticleTransformer, sample_data: dict
+    ) -> None:
+        """Accuracy is 1 when ID logits peak at the true IDs."""
+        pt = sample_data['pt']
+        eta = sample_data['eta']
+        phi = sample_data['phi']
+        particle_id = sample_data['particle_id']
+        masked_inputs, mask_targets = model.create_masks(pt, eta, phi, particle_id)
+        with torch.no_grad():
+            predictions = model(
+                masked_inputs['pt'],
+                masked_inputs['eta'],
+                masked_inputs['phi'],
+                masked_inputs['particle_id'],
+            )
+        n_ids = predictions['particle_id'].shape[-1]
+        predictions['particle_id'] = (
+            torch.nn.functional.one_hot(mask_targets['particle_id'], n_ids).float()
+            * 10.0
+        )
+        mask_targets['mask'] = torch.ones_like(mask_targets['mask'])
+        losses = model.compute_loss(predictions, mask_targets)
+        assert losses['particle_id_acc'].item() == pytest.approx(1.0)
+
     def test_zero_mask_loss(self, model: ParticleTransformer, sample_data: dict) -> None:
         """Test loss computation when no positions are masked."""
         pt = sample_data['pt']

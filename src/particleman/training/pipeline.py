@@ -385,6 +385,9 @@ def run_training(cfg: DictConfig) -> None:
         logger.info(f"  eta Loss: {test_losses['eta_loss']:.4f}")
         logger.info(f"  phi Loss: {test_losses['phi_loss']:.4f}")
         logger.info(f"  Particle ID Loss: {test_losses['particle_id_loss']:.4f}")
+        logger.info(
+            f"  Particle ID Accuracy: {test_losses.get('particle_id_acc', 0.0):.4f}"
+        )
 
         test_experiment_logger.log_metrics(test_losses, step=0)
         test_experiment_logger.close()
