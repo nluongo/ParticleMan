@@ -154,6 +154,14 @@ class TrainingConfig:
     weight_decay: float = 0.01
     mask_prob: float = 0.15
     event_label_mask_prob: float = 0.15
+    # Corruption of masked particles' pt/eta/phi: 'noise' (add Gaussian noise
+    # with std mask_continuous_std, in raw units) or 'constant' (set to
+    # mask_{pt,eta,phi}_value, in raw units)
+    mask_continuous: str = "noise"
+    mask_continuous_std: float = 0.1
+    mask_pt_value: float = 0.0
+    mask_eta_value: float = 0.0
+    mask_phi_value: float = 0.0
     num_workers: int = 0
     # Keep DataLoader workers alive between epochs (ignored when num_workers=0)
     persistent_workers: bool = False

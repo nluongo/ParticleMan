@@ -10,6 +10,7 @@ from particleman.models.particle_transformer import (
     ParticleTransformer,
     ParticleConfig,
     EmbeddingType,
+    MaskContinuous,
     PhiEncoding,
     ConcatEmbedding,
     JointEmbedding,
@@ -495,6 +496,42 @@ class TestParticleTransformer:
             
             # Allow 10% tolerance for randomness
             assert abs(actual_mask_ratio - mask_prob) < 0.1, f"Expected ~{mask_prob}, got {actual_mask_ratio}"
+
+
+    @pytest.mark.parametrize("std", [0.0, 0.5, 2.0])
+    def test_mask_noise_std(self, config: ParticleConfig, sample_data: dict, std: float) -> None:
+        """Masked continuous features get noise with std mask_continuous_std."""
+        config.mask_continuous_std = std
+        model = ParticleTransformer(config)
+        masked, targets = model.create_masks(
+            sample_data['pt'], sample_data['eta'], sample_data['phi'],
+            sample_data['particle_id'], mask_prob=0.5,
+        )
+        m = targets['mask']
+        for key in ('pt', 'eta', 'phi'):
+            diff = masked[key] - sample_data[key]
+            assert torch.equal(masked[key][~m], sample_data[key][~m])
+            assert abs(diff[m].std().item() - std) < 0.1 * max(std, 1.0)
+
+    @pytest.mark.parametrize("values", [(0.0, 0.0, 0.0), (5.0, -1.0, 2.0)])
+    def test_mask_constant(
+        self, config: ParticleConfig, sample_data: dict, values: tuple
+    ) -> None:
+        """mask_continuous=CONSTANT sets masked pt/eta/phi to the configured values."""
+        config.mask_continuous = MaskContinuous.CONSTANT
+        config.mask_pt_value, config.mask_eta_value, config.mask_phi_value = values
+        model = ParticleTransformer(config)
+        masked, targets = model.create_masks(
+            sample_data['pt'], sample_data['eta'], sample_data['phi'],
+            sample_data['particle_id'], mask_prob=0.5,
+        )
+        m = targets['mask']
+        assert m.any()
+        for key, value in zip(('pt', 'eta', 'phi'), values):
+            assert torch.all(masked[key][m] == value)
+            assert torch.equal(masked[key][~m], sample_data[key][~m])
+            assert torch.equal(targets[key], sample_data[key])
+        assert torch.all(masked['particle_id'][m] == config.n_particle_types - 1)
 
 
 class TestEmbeddingModules:

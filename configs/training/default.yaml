@@ -18,6 +18,16 @@ weight_decay: 0.01
 mask_prob: 0.15
 # Probability of masking the event label during pre-training
 event_label_mask_prob: 0.15
+# How masked particles' pt/eta/phi are corrupted: 'noise' (add Gaussian noise with
+# std mask_continuous_std, in raw units: GeV after pt_scale, eta, rad) or 'constant'
+# (set to mask_pt_value / mask_eta_value / mask_phi_value, same raw units)
+mask_continuous: noise
+# Noise std for mask_continuous=noise (ignored for 'constant')
+mask_continuous_std: 0.1
+# Replacement values for mask_continuous=constant (ignored for 'noise')
+mask_pt_value: 0.0
+mask_eta_value: 0.0
+mask_phi_value: 0.0
 # Number of data loading workers
 num_workers: 32
 # Keep DataLoader workers alive between epochs (ignored when num_workers=0)

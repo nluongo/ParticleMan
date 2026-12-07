@@ -17,6 +17,7 @@ from particleman.loggers import create_logger, flatten_config
 from particleman.models import (
     AttentionBiasTransformer,
     EmbeddingType,
+    MaskContinuous,
     ParticleConfig,
     ParticleTransformer,
     PhiEncoding,
@@ -70,6 +71,11 @@ def build_model_config(cfg: DictConfig) -> ParticleConfig:
         max_particles=preproc.get("max_particles", 200),
         n_particle_types=16,  # 0-15 particle categories
         mask_prob=cfg.training.mask_prob,
+        mask_continuous=MaskContinuous(cfg.training.mask_continuous),
+        mask_continuous_std=cfg.training.mask_continuous_std,
+        mask_pt_value=cfg.training.mask_pt_value,
+        mask_eta_value=cfg.training.mask_eta_value,
+        mask_phi_value=cfg.training.mask_phi_value,
         embedding_type=embedding_type,
         phi_encoding=phi_encoding,
         # Feature ranges based on preprocessing
@@ -235,6 +241,15 @@ def run_training(cfg: DictConfig) -> None:
         logger.info(f"  n_layers: {model_config.n_layers}")
         logger.info(f"  mask_prob: {model_config.mask_prob}")
         logger.info(f"  mask_mode: {cfg.training.mask_mode}")
+        logger.info(f"  mask_continuous: {model_config.mask_continuous.value}")
+        if model_config.mask_continuous == MaskContinuous.NOISE:
+            logger.info(f"  mask_continuous_std: {model_config.mask_continuous_std}")
+        else:
+            logger.info(
+                "  mask_{pt,eta,phi}_value: "
+                f"{model_config.mask_pt_value}, {model_config.mask_eta_value}, "
+                f"{model_config.mask_phi_value}"
+            )
         logger.info(f"  lr_schedule: {cfg.training.lr_schedule}")
         shuffle_particles = cfg.data.get("preprocessing", {}).get(
             "shuffle_particles", True
@@ -269,6 +284,11 @@ def run_training(cfg: DictConfig) -> None:
         "weight_decay": cfg.training.weight_decay,
         "lr_schedule": cfg.training.lr_schedule,
         "mask_mode": cfg.training.mask_mode,
+        "mask_continuous": cfg.training.mask_continuous,
+        "mask_continuous_std": cfg.training.mask_continuous_std,
+        "mask_pt_value": cfg.training.mask_pt_value,
+        "mask_eta_value": cfg.training.mask_eta_value,
+        "mask_phi_value": cfg.training.mask_phi_value,
         "mask_seed": cfg.training.mask_seed,
         "epochs": cfg.training.epochs,
         "num_params": n_params,

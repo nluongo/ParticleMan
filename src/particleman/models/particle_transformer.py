@@ -16,6 +16,12 @@ class EmbeddingType(Enum):
     JOINT = "joint"    # Joint MLP over all features
 
 
+class MaskContinuous(Enum):
+    """How masked particles' continuous features (pt, eta, phi) are corrupted."""
+    NOISE = "noise"  # Add Gaussian noise with std ``mask_continuous_std``
+    CONSTANT = "constant"  # Replace with ``mask_{pt,eta,phi}_value``
+
+
 class PhiEncoding(Enum):
     """How to encode the phi (azimuthal angle) feature."""
     RAW = "raw"        # Use phi directly (normalized to [-1, 1])
@@ -35,7 +41,12 @@ class ParticleConfig:
     max_particles: int = 100
     n_particle_types: int = 16  # 0-14 for particles, 15 for unknown/padding
     mask_prob: float = 0.15
-    mask_continuous_std: float = 0.1
+    mask_continuous: MaskContinuous = MaskContinuous.NOISE
+    mask_continuous_std: float = 0.1  # Noise std (raw units) when mask_continuous=NOISE
+    # Replacement values (raw units) when mask_continuous=CONSTANT
+    mask_pt_value: float = 0.0
+    mask_eta_value: float = 0.0
+    mask_phi_value: float = 0.0
     pt_range: Tuple[float, float] = (0.0, 1000.0)  # pt is always positive
     eta_range: Tuple[float, float] = (-5.0, 5.0)   # eta can be +/-
     phi_range: Tuple[float, float] = (-3.14159, 3.14159)  # phi in [-π, π] (normalized to [-1, 1])
@@ -569,12 +580,20 @@ class ParticleTransformer(nn.Module):
         if padding_mask is not None:
             prediction_mask = prediction_mask & (~padding_mask)
 
-        # Add noise to continuous features and replace IDs with the mask token
-        # (last ID) at masked positions
-        std = self.config.mask_continuous_std
-        masked_pt = torch.where(prediction_mask, pt + std * noise[0], pt)
-        masked_eta = torch.where(prediction_mask, eta + std * noise[1], eta)
-        masked_phi = torch.where(prediction_mask, phi + std * noise[2], phi)
+        # Corrupt continuous features (add noise or set to constants) and replace
+        # IDs with the mask token (last ID) at masked positions
+        if self.config.mask_continuous == MaskContinuous.CONSTANT:
+            corrupted_pt = torch.full_like(pt, self.config.mask_pt_value)
+            corrupted_eta = torch.full_like(eta, self.config.mask_eta_value)
+            corrupted_phi = torch.full_like(phi, self.config.mask_phi_value)
+        else:
+            std = self.config.mask_continuous_std
+            corrupted_pt = pt + std * noise[0]
+            corrupted_eta = eta + std * noise[1]
+            corrupted_phi = phi + std * noise[2]
+        masked_pt = torch.where(prediction_mask, corrupted_pt, pt)
+        masked_eta = torch.where(prediction_mask, corrupted_eta, eta)
+        masked_phi = torch.where(prediction_mask, corrupted_phi, phi)
         masked_particle_id = torch.where(
             prediction_mask,
             torch.full_like(particle_id, self.config.n_particle_types - 1),
